@@ -1,6 +1,5 @@
 import os
 import requests
-from datetime import datetime, timedelta
 
 PLUGGY_CLIENT_ID = os.environ["PLUGGY_CLIENT_ID"]
 PLUGGY_CLIENT_SECRET = os.environ["PLUGGY_CLIENT_SECRET"]
@@ -25,7 +24,11 @@ def get_pluggy_api_key():
     return resp.json()["apiKey"]
 
 def get_rules():
-    resp = requests.get(f"{SUPABASE_URL}/rest/v1/regras_categorizacao?select=termo_busca,categoria_id", headers=SB_HEADERS, timeout=30)
+    resp = requests.get(
+        f"{SUPABASE_URL}/rest/v1/regras_categorizacao?select=termo_busca,categoria_id",
+        headers=SB_HEADERS,
+        timeout=30,
+    )
     resp.raise_for_status()
     return resp.json()
 
@@ -56,11 +59,42 @@ def match_category(description, rules):
             return r["categoria_id"]
     return None
 
+def fetch_all_transactions(account_id, p_headers):
+    all_tx = []
+    url = "https://api.pluggy.ai/v2/transactions"
+    params = {"accountId": account_id}
+
+    while True:
+        tx_resp = requests.get(url, headers=p_headers, params=params, timeout=30)
+        if not tx_resp.ok:
+            print(f"ERRO Pluggy ({tx_resp.status_code}): {tx_resp.text}")
+            tx_resp.raise_for_status()
+
+        data = tx_resp.json()
+        results = data.get("results", [])
+        all_tx.extend(results)
+
+        next_cursor = data.get("nextCursor") or data.get("next")
+        if not next_cursor or not results:
+            break
+
+        # Suporta tanto cursor string quanto URL completa em "next"
+        if isinstance(next_cursor, str) and next_cursor.startswith("http"):
+            url = next_cursor
+            params = None
+        else:
+            params = {"accountId": account_id, "cursor": next_cursor}
+
+        # Limite de segurança para não rodar indefinidamente
+        if len(all_tx) >= 500:
+            break
+
+    return all_tx
+
 def sync():
     api_key = get_pluggy_api_key()
     p_headers = {"X-API-KEY": api_key}
     rules = get_rules()
-    date_from = (datetime.utcnow() - timedelta(days=30)).strftime("%Y-%m-%d")
 
     for item_id in PLUGGY_ITEM_IDS:
         acc_resp = requests.get(
@@ -73,27 +107,12 @@ def sync():
 
         for acc in accounts:
             conta_uuid = upsert_account(acc)
-
-            tx_url = f"https://api.pluggy.ai/transactions?accountId={acc['id']}&from={date_from}&pageSize=100"
-            tx_resp = requests.get(tx_url, headers=p_headers, timeout=30)
-
-            if tx_resp.status_code == 410:
-                print(f"Endpoint /transactions retornou 410 ({tx_resp.text}). Tentando /v2/transactions...")
-                tx_url = f"https://api.pluggy.ai/v2/transactions?accountId={acc['id']}&from={date_from}&pageSize=100"
-                tx_resp = requests.get(tx_url, headers=p_headers, timeout=30)
-
-            if not tx_resp.ok:
-                print(f"ERRO Pluggy ({tx_resp.status_code}): {tx_resp.text}")
-                tx_resp.raise_for_status()
-
-            transactions = tx_resp.json().get("results", [])
+            transactions = fetch_all_transactions(acc["id"], p_headers)
 
             batch = []
             for tx in transactions:
                 desc = tx.get("description") or "Transação"
                 amount = float(tx.get("amount") or 0)
-                # Na Pluggy, despesas costumam vir negativas (ou positivas em alguns cartões).
-                # Se for DEBIT e vier positivo, inverte o sinal.
                 if tx.get("type") == "DEBIT" and amount > 0:
                     amount = -amount
 
@@ -112,14 +131,15 @@ def sync():
                 })
 
             if batch:
-                # ignore-duplicates garante que não sobrescreve o que você já categorizou manualmente
                 r = requests.post(
                     f"{SUPABASE_URL}/rest/v1/transacoes?on_conflict=external_id",
                     headers={**SB_HEADERS, "Prefer": "resolution=ignore-duplicates"},
                     json=batch,
                     timeout=30,
                 )
-                r.raise_for_status()
+                if not r.ok:
+                    print(f"ERRO Supabase ({r.status_code}): {r.text}")
+                    r.raise_for_status()
 
             print(f"Sincronizado: {acc.get('name')} ({len(batch)} transações)")
 
