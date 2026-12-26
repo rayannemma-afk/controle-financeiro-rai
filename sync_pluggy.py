@@ -74,12 +74,18 @@ def sync():
         for acc in accounts:
             conta_uuid = upsert_account(acc)
 
-            tx_resp = requests.get(
-                f"https://api.pluggy.ai/transactions?accountId={acc['id']}&from={date_from}&pageSize=200",
-                headers=p_headers,
-                timeout=30,
-            )
-            tx_resp.raise_for_status()
+            tx_url = f"https://api.pluggy.ai/transactions?accountId={acc['id']}&from={date_from}&pageSize=100"
+            tx_resp = requests.get(tx_url, headers=p_headers, timeout=30)
+
+            if tx_resp.status_code == 410:
+                print(f"Endpoint /transactions retornou 410 ({tx_resp.text}). Tentando /v2/transactions...")
+                tx_url = f"https://api.pluggy.ai/v2/transactions?accountId={acc['id']}&from={date_from}&pageSize=100"
+                tx_resp = requests.get(tx_url, headers=p_headers, timeout=30)
+
+            if not tx_resp.ok:
+                print(f"ERRO Pluggy ({tx_resp.status_code}): {tx_resp.text}")
+                tx_resp.raise_for_status()
+
             transactions = tx_resp.json().get("results", [])
 
             batch = []
