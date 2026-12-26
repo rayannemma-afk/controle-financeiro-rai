@@ -1,2 +1,860 @@
-const SUPABASE_URL = 'https://nvzxyybgbpbmkfgbzxpj.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_J0c5gmjXyCq_vwGWNd1WnA_Cg9FRoFG';
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Meu Controle — Financeiro (Rai)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg-app: #f4f8fc;
+      --bg-card: #ffffff;
+      --accent: #2b6f9e;
+      --accent-soft: #e8f4fc;
+      --accent-border: #b8ddf5;
+      --text-main: #1f2d38;
+      --text-muted: #647887;
+      --border: #dce8f2;
+    }
+    body {
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .nav-item.active {
+      background-color: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .tab-pill.active {
+      background-color: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+    }
+  </style>
+</head>
+<body class="min-h-screen">
+
+  <!-- TELA DE LOGIN -->
+  <div id="login-screen" class="min-h-screen flex items-center justify-center p-4">
+    <div class="card p-6 w-full max-w-sm space-y-5">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-[#2b6f9e] text-white flex items-center justify-center font-bold text-lg">R</div>
+        <div>
+          <h1 class="font-bold text-lg leading-tight">Meu Controle</h1>
+          <p class="text-xs text-[#647887]">Acesso protegido • Supabase</p>
+        </div>
+      </div>
+
+      <form id="login-form" onsubmit="handleLogin(event)" class="space-y-3 text-sm">
+        <div>
+          <label class="block text-xs text-[#647887] mb-1">E-mail</label>
+          <input id="login-email" type="email" required placeholder="seu@email.com"
+            class="w-full border border-[#dce8f2] rounded-xl px-3 py-2.5 outline-none focus:border-[#2b6f9e]" />
+        </div>
+        <div>
+          <label class="block text-xs text-[#647887] mb-1">Senha</label>
+          <input id="login-password" type="password" required placeholder="••••••••"
+            class="w-full border border-[#dce8f2] rounded-xl px-3 py-2.5 outline-none focus:border-[#2b6f9e]" />
+        </div>
+        <div id="login-error" class="text-xs text-red-600 hidden"></div>
+        <button id="login-btn" type="submit"
+          class="w-full bg-[#2b6f9e] text-white font-medium py-2.5 rounded-xl hover:opacity-90 transition">
+          Entrar
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- APLICATIVO PRINCIPAL -->
+  <div id="app-shell" class="hidden min-h-screen flex flex-col md:flex-row">
+
+    <!-- Sidebar Desktop / Header Mobile -->
+    <aside class="w-full md:w-60 bg-white border-b md:border-b-0 md:border-r border-[#dce8f2] p-4 flex md:flex-col justify-between md:min-h-screen sticky top-0 z-20">
+      <div>
+        <div class="flex items-center justify-between md:justify-start gap-2 px-2 mb-4 md:mb-6">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-lg bg-[#2b6f9e] text-white flex items-center justify-center font-bold text-sm">R</div>
+            <div>
+              <div class="font-bold text-base leading-tight">Meu Controle</div>
+              <div class="text-[10px] text-[#647887]">Financeiro • Online</div>
+            </div>
+          </div>
+          <button onclick="openNewTxModal()" class="md:hidden text-xs bg-[#e8f4fc] text-[#2b6f9e] px-2.5 py-1.5 rounded-lg font-medium">+ Lançar</button>
+        </div>
+
+        <nav class="flex md:flex-col gap-1 overflow-x-auto pb-1 md:pb-0">
+          <button onclick="showView('inicio', this)" class="nav-item active flex items-center justify-between px-3 py-2 rounded-xl text-sm whitespace-nowrap transition">
+            <span>Início</span>
+          </button>
+          <button onclick="showView('transacoes', this)" class="nav-item flex items-center justify-between px-3 py-2 rounded-xl text-sm whitespace-nowrap transition">
+            <span>Transações</span>
+            <span id="badge-revisar" class="ml-2 bg-[#2b6f9e] text-white text-[10px] px-1.5 py-0.5 rounded-full">0</span>
+          </button>
+          <button onclick="showView('recorrentes', this)" class="nav-item flex items-center justify-between px-3 py-2 rounded-xl text-sm whitespace-nowrap transition">
+            <span>Recorrentes</span>
+          </button>
+          <button onclick="showView('relatorios', this)" class="nav-item flex items-center justify-between px-3 py-2 rounded-xl text-sm whitespace-nowrap transition">
+            <span>Relatórios</span>
+          </button>
+          <button onclick="showView('dividas', this)" class="nav-item flex items-center justify-between px-3 py-2 rounded-xl text-sm whitespace-nowrap transition">
+            <span>Dívidas & Empréstimos</span>
+          </button>
+          <button onclick="showView('metas', this)" class="nav-item flex items-center justify-between px-3 py-2 rounded-xl text-sm whitespace-nowrap transition">
+            <span>Metas (Reserva)</span>
+          </button>
+          <button onclick="showView('categorias', this)" class="nav-item flex items-center justify-between px-3 py-2 rounded-xl text-sm whitespace-nowrap transition">
+            <span>Categorias</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="hidden md:block pt-4 border-t border-[#dce8f2] space-y-2">
+        <div class="flex items-center justify-between px-2">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-full bg-[#2b6f9e] text-white flex items-center justify-center text-xs font-semibold">RA</div>
+            <div class="text-xs">
+              <div class="font-semibold">Rai</div>
+              <div id="user-email-label" class="text-[10px] text-[#647887] truncate max-w-[110px]">online</div>
+            </div>
+          </div>
+          <button onclick="handleLogout()" title="Sair" class="text-[11px] text-[#647887] hover:text-red-600">Sair</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Conteúdo Principal -->
+    <main class="flex-1 p-4 md:p-7 max-w-6xl mx-auto w-full space-y-6">
+
+      <!-- VIEW: INÍCIO -->
+      <section id="view-inicio" class="space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h1 class="text-2xl font-bold tracking-tight">Bom dia, Rai</h1>
+            <p id="data-hoje-label" class="text-xs text-[#647887]">Carregando dados do Supabase...</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="openNewTxModal()" class="text-xs bg-[#2b6f9e] text-white px-3.5 py-2 rounded-xl font-medium hover:opacity-90">+ Nova Transação</button>
+            <button onclick="loadAllData()" class="text-xs bg-white border border-[#dce8f2] px-3 py-2 rounded-xl hover:bg-[#e8f4fc]">↻ Atualizar</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="card p-4 border-l-4 border-l-emerald-600">
+            <div class="text-xs text-[#647887] uppercase font-medium">Saldo Atual em Contas</div>
+            <div id="inicio-saldo-total" class="text-2xl font-bold mt-1 text-emerald-700">R$ 0,00</div>
+            <div id="inicio-qtd-contas" class="text-[11px] text-[#647887] mt-1">0 contas cadastradas</div>
+          </div>
+          <div class="card p-4 border-l-4 border-l-[#2b6f9e]">
+            <div class="text-xs text-[#647887] uppercase font-medium">Despesas Realizadas Hoje</div>
+            <div id="inicio-despesas-hoje" class="text-2xl font-bold mt-1 text-[#2b6f9e]">R$ 0,00</div>
+            <div id="inicio-qtd-hoje" class="text-[11px] text-[#647887] mt-1">0 lançamentos hoje</div>
+          </div>
+          <div class="card p-4">
+            <div class="text-xs text-[#647887] uppercase font-medium">Saldo Devedor Total</div>
+            <div id="inicio-saldo-devedor" class="text-2xl font-bold mt-1">R$ 0,00</div>
+            <div class="text-[11px] text-[#647887] mt-1">Consignado + Pessoal + Negativadas</div>
+          </div>
+          <div class="card p-4">
+            <div class="text-xs text-[#647887] uppercase font-medium">Reserva (Meta R$ 24k)</div>
+            <div id="inicio-reserva-saldo" class="text-2xl font-bold mt-1">R$ 0,00</div>
+            <div class="w-full bg-[#dce8f2] h-2 rounded-full mt-2 overflow-hidden">
+              <div id="inicio-reserva-barra" class="bg-[#2b6f9e] h-2 rounded-full transition-all" style="width: 0%"></div>
+            </div>
+            <div id="inicio-reserva-pct" class="text-[11px] text-[#647887] mt-1">0%</div>
+          </div>
+        </div>
+
+        <div class="card p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="font-semibold text-sm">Despesas realizadas hoje</h2>
+              <p class="text-[11px] text-[#647887]">Lançamentos registrados com a data de hoje</p>
+            </div>
+            <button onclick="showView('transacoes', document.querySelectorAll('.nav-item')[1]); filterTx('todas');" class="text-xs text-[#2b6f9e] font-medium hover:underline">
+              Ver todas →
+            </button>
+          </div>
+          <div id="lista-hoje-inicio" class="divide-y divide-[#dce8f2] text-xs"></div>
+        </div>
+
+        <div id="banner-revisar" class="hidden card p-4 bg-[#e8f4fc] border-[#b8ddf5] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div id="banner-revisar-num" class="w-9 h-9 rounded-full bg-[#2b6f9e] text-white flex items-center justify-center font-bold text-sm">0</div>
+            <div>
+              <div class="font-semibold text-sm">Transações pendentes de categorização</div>
+              <div class="text-xs text-[#3b5568]">Classifique na aba Transações para manter seus relatórios exatos.</div>
+            </div>
+          </div>
+          <button onclick="showView('transacoes', document.querySelectorAll('.nav-item')[1]); filterTx('revisar');" class="bg-[#2b6f9e] text-white text-xs font-medium px-4 py-2 rounded-xl hover:opacity-90 transition">
+            Categorizar agora
+          </button>
+        </div>
+      </section>
+
+      <!-- VIEW: TRANSAÇÕES -->
+      <section id="view-transacoes" class="hidden space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h1 class="text-2xl font-bold tracking-tight">Transações</h1>
+            <p class="text-xs text-[#647887]">Saldo do dia por conta + lista sincronizada com o Supabase</p>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="openNewContaModal()" class="text-xs bg-white border border-[#dce8f2] px-3 py-1.5 rounded-xl font-medium hover:bg-[#e8f4fc]">+ Conta</button>
+            <button onclick="openNewTxModal()" class="text-xs bg-[#2b6f9e] text-white px-3 py-1.5 rounded-xl font-medium hover:opacity-90">+ Transação</button>
+          </div>
+        </div>
+
+        <div id="cards-saldos-contas" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+
+        <div class="flex gap-2">
+          <button id="btn-tx-todas" onclick="filterTx('todas')" class="tab-pill active text-xs px-3 py-1.5 rounded-full border border-[#dce8f2]">Todas</button>
+          <button id="btn-tx-revisar" onclick="filterTx('revisar')" class="tab-pill text-xs px-3 py-1.5 rounded-full border border-[#dce8f2]">Para revisar (<span id="count-revisar-tab">0</span>)</button>
+        </div>
+
+        <div class="card overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-[#f7fbff] text-[11px] uppercase text-[#647887] border-b border-[#dce8f2]">
+              <tr>
+                <th class="px-4 py-3">Data</th>
+                <th class="px-4 py-3">Descrição / Conta</th>
+                <th class="px-4 py-3">Categoria</th>
+                <th class="px-4 py-3 text-right">Valor</th>
+              </tr>
+            </thead>
+            <tbody id="tx-tbody" class="divide-y divide-[#dce8f2] text-xs"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- VIEW: RECORRENTES -->
+      <section id="view-recorrentes" class="hidden space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h1 class="text-2xl font-bold tracking-tight">Recorrentes & Parcelas</h1>
+            <p class="text-xs text-[#647887]">Contas fixas, assinaturas e parcelamentos futuros</p>
+          </div>
+          <button onclick="openNewRecModal()" class="text-xs bg-[#2b6f9e] text-white px-3 py-1.5 rounded-xl font-medium hover:opacity-90">+ Nova Recorrente / Parcela</button>
+        </div>
+
+        <div class="card p-5">
+          <div class="mb-3">
+            <h2 class="font-semibold text-sm">Estimativa de recorrentes futuros (próximos 12 meses)</h2>
+            <p class="text-[11px] text-[#647887]">Visualização empilhada calculada a partir das suas parcelas e empréstimos ativos</p>
+          </div>
+          <div class="h-64">
+            <canvas id="chartRecorrentesFuturos"></canvas>
+          </div>
+        </div>
+
+        <div class="card p-4 overflow-x-auto">
+          <h2 class="font-semibold text-sm mb-3">Itens recorrentes cadastrados</h2>
+          <table class="w-full text-xs text-left">
+            <thead class="text-[#647887] border-b border-[#dce8f2]">
+              <tr><th class="py-2">Descrição</th><th class="py-2">Tipo</th><th class="py-2">Venc.</th><th class="py-2 text-right">Valor/mês</th></tr>
+            </thead>
+            <tbody id="rec-tbody" class="divide-y divide-[#dce8f2]"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- VIEW: RELATÓRIOS -->
+      <section id="view-relatorios" class="hidden space-y-5">
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight">Relatórios</h1>
+          <p class="text-xs text-[#647887]">Gastos reais por categoria (exclui transferências e pagamento de fatura)</p>
+        </div>
+        <div class="card p-5">
+          <h2 class="font-semibold text-sm mb-3">Distribuição de despesas por categoria</h2>
+          <div class="h-64 flex items-center justify-center">
+            <canvas id="chartCategorias"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: DÍVIDAS & EMPRÉSTIMOS -->
+      <section id="view-dividas" class="hidden space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h1 class="text-2xl font-bold tracking-tight">Dívidas & Empréstimos</h1>
+            <p class="text-xs text-[#647887]">Consignado em folha, empréstimo pessoal e dívidas negativadas</p>
+          </div>
+          <button onclick="openNewDividaModal()" class="text-xs bg-[#2b6f9e] text-white px-3 py-1.5 rounded-xl font-medium hover:opacity-90">+ Adicionar Dívida / Empréstimo</button>
+        </div>
+
+        <div id="dividas-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </section>
+
+      <!-- VIEW: METAS -->
+      <section id="view-metas" class="hidden space-y-5">
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight">Metas — Reserva de Emergência</h1>
+          <p class="text-xs text-[#647887]">Acompanhamento conectado à tabela <code>config_metas</code></p>
+        </div>
+
+        <div class="card p-6 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div class="text-xs uppercase text-[#647887] font-semibold">Meta da Reserva (6 meses)</div>
+              <div id="meta-valor-principal" class="text-3xl font-bold text-[#2b6f9e] mt-1">R$ 24.000,00</div>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="input-saldo-reserva" type="number" step="0.01" placeholder="Saldo guardado (R$)"
+                class="border border-[#dce8f2] rounded-xl px-3 py-2 text-xs w-44 outline-none focus:border-[#2b6f9e]" />
+              <button onclick="updateReservaSaldo()" class="bg-[#2b6f9e] text-white text-xs px-3 py-2 rounded-xl font-medium">Atualizar</button>
+            </div>
+          </div>
+
+          <div class="w-full bg-[#dce8f2] h-4 rounded-full overflow-hidden">
+            <div id="meta-barra" class="bg-[#2b6f9e] h-4 rounded-full transition-all" style="width: 0%"></div>
+          </div>
+          <div id="meta-resumo" class="text-xs text-[#647887]"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: CATEGORIAS -->
+      <section id="view-categorias" class="hidden space-y-5">
+        <div class="flex items-center justify-between">
+          <div>
+            <h1 class="text-2xl font-bold tracking-tight">Categorias & Grupos</h1>
+            <p class="text-xs text-[#647887]">Crie novas categorias dentro de qualquer grupo sem quebrar o histórico</p>
+          </div>
+          <button onclick="openNewCatModal()" class="bg-[#2b6f9e] text-white text-xs font-medium px-4 py-2 rounded-xl hover:opacity-90">+ Nova Categoria</button>
+        </div>
+        <div id="categorias-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- MODAL GENÉRICO: NOVA TRANSAÇÃO -->
+  <div id="modal-tx" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
+    <div class="card p-5 w-full max-w-sm space-y-3 text-xs">
+      <h3 class="font-bold text-base">Nova transação</h3>
+      <input id="tx-desc" type="text" placeholder="Descrição (ex: Mercado, Lanche serviço)" class="w-full border border-[#dce8f2] rounded-xl px-3 py-2" />
+      <div class="grid grid-cols-2 gap-2">
+        <input id="tx-valor" type="number" step="0.01" placeholder="Valor (R$)" class="border border-[#dce8f2] rounded-xl px-3 py-2" />
+        <select id="tx-tipo" class="border border-[#dce8f2] rounded-xl px-3 py-2">
+          <option value="saida">Saída (-)</option>
+          <option value="entrada">Entrada (+)</option>
+        </select>
+      </div>
+      <input id="tx-data" type="date" class="w-full border border-[#dce8f2] rounded-xl px-3 py-2" />
+      <select id="tx-conta" class="w-full border border-[#dce8f2] rounded-xl px-3 py-2"></select>
+      <select id="tx-categoria" class="w-full border border-[#dce8f2] rounded-xl px-3 py-2"></select>
+      <label class="flex items-center gap-2">
+        <input id="tx-neutra" type="checkbox" class="accent-[#2b6f9e]" />
+        <span>Transação neutra (pagamento de fatura / transferência própria)</span>
+      </label>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeModal('modal-tx')" class="px-3 py-1.5 rounded-xl border border-[#dce8f2]">Cancelar</button>
+        <button onclick="saveTransaction()" class="px-4 py-1.5 rounded-xl bg-[#2b6f9e] text-white font-medium">Salvar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: NOVA CONTA -->
+  <div id="modal-conta" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
+    <div class="card p-5 w-full max-w-sm space-y-3 text-xs">
+      <h3 class="font-bold text-base">Nova conta / cartão</h3>
+      <input id="conta-nome" type="text" placeholder="Ex: Nubank Conta, Banco Inter, Carteira" class="w-full border border-[#dce8f2] rounded-xl px-3 py-2" />
+      <select id="conta-tipo" class="w-full border border-[#dce8f2] rounded-xl px-3 py-2">
+        <option value="corrente">Conta Corrente</option>
+        <option value="cartao">Cartão de Crédito</option>
+        <option value="carteira">Carteira / Dinheiro</option>
+      </select>
+      <input id="conta-saldo" type="number" step="0.01" placeholder="Saldo atual (R$)" class="w-full border border-[#dce8f2] rounded-xl px-3 py-2" />
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeModal('modal-conta')" class="px-3 py-1.5 rounded-xl border border-[#dce8f2]">Cancelar</button>
+        <button onclick="saveConta()" class="px-4 py-1.5 rounded-xl bg-[#2b6f9e] text-white font-medium">Salvar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: NOVA CATEGORIA -->
+  <div id="modal-cat" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
+    <div class="card p-5 w-full max-w-sm space-y-3 text-xs">
+      <h3 class="font-bold text-base">Criar nova categoria</h3>
+      <input id="new-cat-name" type="text" placeholder="Nome da categoria" class="w-full border border-[#dce8f2] rounded-xl px-3 py-2" />
+      <select id="new-cat-group" class="w-full border border-[#dce8f2] rounded-xl px-3 py-2">
+        <option value="Essenciais">Essenciais</option>
+        <option value="Variáveis">Variáveis</option>
+        <option value="Dívidas">Dívidas</option>
+        <option value="Entradas">Entradas</option>
+      </select>
+      <label class="flex items-center gap-2">
+        <input id="new-cat-reserva" type="checkbox" class="accent-[#2b6f9e]" />
+        <span>Entra no cálculo dos 6 meses de reserva?</span>
+      </label>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeModal('modal-cat')" class="px-3 py-1.5 rounded-xl border border-[#dce8f2]">Cancelar</button>
+        <button onclick="saveNewCategory()" class="px-4 py-1.5 rounded-xl bg-[#2b6f9e] text-white font-medium">Salvar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: NOVA RECORRENTE / PARCELA -->
+  <div id="modal-rec" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
+    <div class="card p-5 w-full max-w-sm space-y-3 text-xs">
+      <h3 class="font-bold text-base">Nova recorrente ou parcela</h3>
+      <input id="rec-desc" type="text" placeholder="Descrição (ex: Condomínio, Notebook)" class="w-full border border-[#dce8f2] rounded-xl px-3 py-2" />
+      <select id="rec-tipo" class="w-full border border-[#dce8f2] rounded-xl px-3 py-2">
+        <option value="fixo">Conta Fixa</option>
+        <option value="assinatura">Assinatura</option>
+        <option value="parcela_cartao">Parcela de Cartão</option>
+        <option value="emprestimo">Empréstimo</option>
+      </select>
+      <div class="grid grid-cols-2 gap-2">
+        <input id="rec-valor" type="number" step="0.01" placeholder="Valor/mês (R$)" class="border border-[#dce8f2] rounded-xl px-3 py-2" />
+        <input id="rec-dia" type="number" min="1" max="31" placeholder="Dia venc." class="border border-[#dce8f2] rounded-xl px-3 py-2" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <input id="rec-inicio" type="date" class="border border-[#dce8f2] rounded-xl px-3 py-2" />
+        <input id="rec-fim" type="date" class="border border-[#dce8f2] rounded-xl px-3 py-2" />
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeModal('modal-rec')" class="px-3 py-1.5 rounded-xl border border-[#dce8f2]">Cancelar</button>
+        <button onclick="saveRecorrente()" class="px-4 py-1.5 rounded-xl bg-[#2b6f9e] text-white font-medium">Salvar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: NOVA DÍVIDA / EMPRÉSTIMO -->
+  <div id="modal-divida" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
+    <div class="card p-5 w-full max-w-sm space-y-3 text-xs">
+      <h3 class="font-bold text-base">Adicionar dívida ou empréstimo</h3>
+      <input id="div-credor" type="text" placeholder="Credor (ex: Banco X, Serasa)" class="w-full border border-[#dce8f2] rounded-xl px-3 py-2" />
+      <select id="div-tipo" class="w-full border border-[#dce8f2] rounded-xl px-3 py-2">
+        <option value="consignado_folha">Consignado em Folha</option>
+        <option value="open_finance">Empréstimo Pessoal (Banco)</option>
+        <option value="manual_negativada">Dívida Negativada / Acordo</option>
+      </select>
+      <div class="grid grid-cols-2 gap-2">
+        <input id="div-parcela" type="number" step="0.01" placeholder="Parcela/mês (R$)" class="border border-[#dce8f2] rounded-xl px-3 py-2" />
+        <input id="div-saldo" type="number" step="0.01" placeholder="Saldo devedor (R$)" class="border border-[#dce8f2] rounded-xl px-3 py-2" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <input id="div-pagas" type="number" placeholder="Parc. pagas" class="border border-[#dce8f2] rounded-xl px-3 py-2" />
+        <input id="div-totais" type="number" placeholder="Total parc." class="border border-[#dce8f2] rounded-xl px-3 py-2" />
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeModal('modal-divida')" class="px-3 py-1.5 rounded-xl border border-[#dce8f2]">Cancelar</button>
+        <button onclick="saveDivida()" class="px-4 py-1.5 rounded-xl bg-[#2b6f9e] text-white font-medium">Salvar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ====== PREENCHA COM SUAS CHAVES DO SUPABASE ======
+    const SUPABASE_URL = 'https://nvzxyybgbpbmkfgbzxpj.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_J0c5gmjXyCq_vwGWNd1WnA_Cg9FRoFG';
+    // ==================================================
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let state = {
+      contas: [],
+      categorias: [],
+      transacoes: [],
+      recorrentes: [],
+      dividas: [],
+      meta: { meta_principal: 24000, saldo_atual_reserva: 0, meses_reserva: 6 },
+      filter: 'todas'
+    };
+
+    let chartRec = null;
+    let chartCat = null;
+
+    const brl = (v) => `R$ ${Math.abs(Number(v || 0)).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const todayISO = () => new Date().toISOString().split('T')[0];
+
+    async function checkSession() {
+      const { data: { session } } = await sb.auth.getSession();
+      if (session) {
+        document.getElementById('login-screen').classList.add('hidden');
+        document.getElementById('app-shell').classList.remove('hidden');
+        document.getElementById('user-email-label').textContent = session.user.email;
+        await loadAllData();
+      } else {
+        document.getElementById('login-screen').classList.remove('hidden');
+        document.getElementById('app-shell').classList.add('hidden');
+      }
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const email = document.getElementById('login-email').value.trim();
+      const password = document.getElementById('login-password').value;
+      const errEl = document.getElementById('login-error');
+      errEl.classList.add('hidden');
+
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) {
+        errEl.textContent = 'E-mail ou senha inválidos.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      await checkSession();
+    }
+
+    async function handleLogout() {
+      await sb.auth.signOut();
+      await checkSession();
+    }
+
+    async function loadAllData() {
+      document.getElementById('data-hoje-label').textContent =
+        new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }) + ' • Sincronizado com Supabase';
+
+      const [cRes, catRes, txRes, recRes, divRes, metaRes] = await Promise.all([
+        sb.from('contas').select('*').eq('ativo', true).order('nome'),
+        sb.from('categorias').select('*').eq('ativo', true).order('grupo, nome'),
+        sb.from('transacoes').select('*').order('data', { ascending: false }).limit(200),
+        sb.from('recorrentes_parcelas').select('*').eq('ativo', true).order('dia_vencimento'),
+        sb.from('emprestimos_dividas').select('*').order('criado_em', { ascending: false }),
+        sb.from('config_metas').select('*').eq('nome', 'Reserva de Emergência').maybeSingle()
+      ]);
+
+      state.contas = cRes.data || [];
+      state.categorias = catRes.data || [];
+      state.transacoes = txRes.data || [];
+      state.recorrentes = recRes.data || [];
+      state.dividas = divRes.data || [];
+      if (metaRes.data) state.meta = metaRes.data;
+
+      renderAll();
+    }
+
+    function renderAll() {
+      renderInicioAndSaldos();
+      renderTransactions();
+      renderRecorrentes();
+      renderDividas();
+      renderCategorias();
+      renderMetas();
+      renderChartCategorias();
+    }
+
+    function renderInicioAndSaldos() {
+      const contasCorrentes = state.contas.filter(c => c.tipo !== 'cartao');
+      const saldoTotal = contasCorrentes.reduce((s, c) => s + Number(c.saldo_atual || 0), 0);
+      document.getElementById('inicio-saldo-total').textContent = brl(saldoTotal);
+      document.getElementById('inicio-qtd-contas').textContent = `${contasCorrentes.length} conta(s) cadastrada(s)`;
+
+      const hoje = todayISO();
+      const despHoje = state.transacoes.filter(t => t.data === hoje && Number(t.valor) < 0 && !t.neutra);
+      const totalHoje = despHoje.reduce((s, t) => s + Math.abs(Number(t.valor)), 0);
+      document.getElementById('inicio-despesas-hoje').textContent = brl(totalHoje);
+      document.getElementById('inicio-qtd-hoje').textContent = `${despHoje.length} lançamento(s) hoje`;
+
+      const saldoDev = state.dividas.filter(d => d.status !== 'quitado').reduce((s, d) => s + Number(d.saldo_devedor_atual || 0), 0);
+      document.getElementById('inicio-saldo-devedor').textContent = brl(saldoDev);
+
+      const metaVal = Number(state.meta.meta_principal || 24000);
+      const resAtual = Number(state.meta.saldo_atual_reserva || 0);
+      const pct = Math.min(100, Math.round((resAtual / metaVal) * 100));
+      document.getElementById('inicio-reserva-saldo').textContent = brl(resAtual);
+      document.getElementById('inicio-reserva-barra').style.width = `${pct}%`;
+      document.getElementById('inicio-reserva-pct').textContent = `${pct}% da meta`;
+
+      const listaHoje = document.getElementById('lista-hoje-inicio');
+      listaHoje.innerHTML = despHoje.length
+        ? despHoje.map(t => {
+            const cat = state.categorias.find(c => c.id === t.categoria_id);
+            const conta = state.contas.find(c => c.id === t.conta_id);
+            return `<div class="py-2 flex justify-between items-center">
+              <div>
+                <div class="font-medium">${t.descricao}</div>
+                <div class="text-[10px] text-[#647887]">${conta?.nome || 'Sem conta'} • ${cat?.nome || 'A categorizar'}</div>
+              </div>
+              <div class="font-semibold text-[#2b6f9e]">-${brl(t.valor)}</div>
+            </div>`;
+          }).join('')
+        : `<div class="py-2 text-[#647887]">Nenhuma despesa registrada hoje.</div>`;
+
+      const cardsContas = document.getElementById('cards-saldos-contas');
+      cardsContas.innerHTML = `
+        <div class="card p-3.5 bg-[#f7fbff] border-l-4 border-l-emerald-700">
+          <div class="text-[10px] uppercase text-[#647887] font-semibold">Saldo Total do Dia</div>
+          <div class="text-lg font-bold text-emerald-700 mt-0.5">${brl(saldoTotal)}</div>
+          <div class="text-[10px] text-[#647887]">Consolidado</div>
+        </div>
+        ${state.contas.map(c => `
+          <div class="card p-3.5 border-l-4 border-l-[#2b6f9e]">
+            <div class="text-[10px] uppercase text-[#647887] font-semibold">${c.nome}</div>
+            <div class="text-lg font-bold mt-0.5">${brl(c.saldo_atual)}</div>
+            <div class="text-[10px] text-[#647887] capitalize">${c.tipo}</div>
+          </div>
+        `).join('')}
+      `;
+    }
+
+    function renderTransactions() {
+      const tbody = document.getElementById('tx-tbody');
+      const filtered = state.filter === 'revisar' ? state.transacoes.filter(t => t.revisar || !t.categoria_id) : state.transacoes;
+      const pend = state.transacoes.filter(t => t.revisar || !t.categoria_id).length;
+
+      document.getElementById('badge-revisar').textContent = pend;
+      document.getElementById('count-revisar-tab').textContent = pend;
+      document.getElementById('banner-revisar-num').textContent = pend;
+      document.getElementById('banner-revisar').classList.toggle('hidden', pend === 0);
+
+      tbody.innerHTML = filtered.length
+        ? filtered.map(t => {
+            const conta = state.contas.find(c => c.id === t.conta_id);
+            const cat = state.categorias.find(c => c.id === t.categoria_id);
+            const precisaCat = t.revisar || !t.categoria_id;
+            return `<tr class="hover:bg-[#f7fbff]">
+              <td class="px-4 py-3 text-[#647887]">${t.data.split('-').reverse().join('/')}</td>
+              <td class="px-4 py-3">
+                <div class="font-medium">${t.descricao}</div>
+                <div class="text-[10px] text-[#647887]">${conta?.nome || 'Sem conta'} • ${t.origem}</div>
+              </td>
+              <td class="px-4 py-3">
+                ${precisaCat
+                  ? `<select onchange="categorizeTx('${t.id}', this.value)" class="border border-[#2b6f9e] text-[#2b6f9e] bg-[#e8f4fc] rounded-lg px-2 py-1 text-[11px]">
+                      <option value="">Categorizar...</option>
+                      ${state.categorias.map(c => `<option value="${c.id}">${c.nome}</option>`).join('')}
+                     </select>`
+                  : `<span class="bg-[#e8f4fc] text-[#235478] px-2.5 py-1 rounded-full text-[11px]">${cat?.nome || '-'}</span>`
+                }
+              </td>
+              <td class="px-4 py-3 text-right font-semibold ${Number(t.valor) > 0 ? 'text-emerald-700' : ''}">
+                ${Number(t.valor) > 0 ? '+' : '-'}${brl(t.valor)}
+              </td>
+            </tr>`;
+          }).join('')
+        : `<tr><td colspan="4" class="px-4 py-6 text-center text-[#647887]">Nenhuma transação encontrada. Clique em <strong>+ Transação</strong> para começar.</td></tr>`;
+    }
+
+    async function categorizeTx(id, catId) {
+      if (!catId) return;
+      await sb.from('transacoes').update({ categoria_id: catId, revisar: false }).eq('id', id);
+      await loadAllData();
+    }
+
+    function filterTx(mode) {
+      state.filter = mode;
+      document.getElementById('btn-tx-todas').classList.toggle('active', mode === 'todas');
+      document.getElementById('btn-tx-revisar').classList.toggle('active', mode === 'revisar');
+      renderTransactions();
+    }
+
+    function renderRecorrentes() {
+      const tbody = document.getElementById('rec-tbody');
+      tbody.innerHTML = state.recorrentes.length
+        ? state.recorrentes.map(r => `<tr>
+            <td class="py-2 font-medium">${r.descricao}</td>
+            <td class="py-2 capitalize">${r.tipo.replace('_', ' ')}</td>
+            <td class="py-2">Dia ${r.dia_vencimento}</td>
+            <td class="py-2 text-right font-semibold">${brl(r.valor_mensal)}</td>
+          </tr>`).join('')
+        : `<tr><td colspan="4" class="py-4 text-center text-[#647887]">Nenhuma recorrente ou parcela cadastrada ainda.</td></tr>`;
+
+      const labels = [];
+      const fixos = [];
+      const emps = [];
+      const parc = [];
+      const base = new Date();
+      for (let i = 0; i < 12; i++) {
+        const d = new Date(base.getFullYear(), base.getMonth() + i, 1);
+        labels.push(d.toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' }));
+        const ym = d.toISOString().slice(0, 7);
+        let f = 0, e = 0, p = 0;
+        state.recorrentes.forEach(r => {
+          const ini = r.mes_inicio ? r.mes_inicio.slice(0, 7) : '0000-01';
+          const fim = r.mes_fim ? r.mes_fim.slice(0, 7) : '9999-12';
+          if (ym >= ini && ym <= fim) {
+            if (r.tipo === 'parcela_cartao') p += Number(r.valor_mensal);
+            else if (r.tipo === 'emprestimo') e += Number(r.valor_mensal);
+            else f += Number(r.valor_mensal);
+          }
+        });
+        fixos.push(f); emps.push(e); parc.push(p);
+      }
+
+      if (chartRec) chartRec.destroy();
+      chartRec = new Chart(document.getElementById('chartRecorrentesFuturos'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Fixos & Assinaturas', data: fixos, backgroundColor: '#cde6f7', borderRadius: 4 },
+            { label: 'Empréstimos', data: emps, backgroundColor: '#6bb0e0', borderRadius: 4 },
+            { label: 'Parcelas de Cartão', data: parc, backgroundColor: '#2b6f9e', borderRadius: 4 }
+          ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } } }
+      });
+    }
+
+    function renderDividas() {
+      const grid = document.getElementById('dividas-grid');
+      const labels = { consignado_folha: 'Consignado em Folha', open_finance: 'Empréstimo Pessoal', manual_negativada: 'Negativada / Acordo' };
+      grid.innerHTML = state.dividas.length
+        ? state.dividas.map(d => `
+            <div class="card p-4 space-y-1 text-xs">
+              <div class="flex justify-between font-semibold text-sm">
+                <span>${d.credor}</span>
+                <span class="text-[#2b6f9e]">${brl(d.saldo_devedor_atual)}</span>
+              </div>
+              <div class="text-[#647887]">${labels[d.tipo_integracao] || d.tipo_integracao}</div>
+              <div class="pt-1">Parcela: <strong>${brl(d.valor_parcela)}</strong> • ${d.parcelas_pagas}/${d.parcelas_totais} pagas</div>
+            </div>`).join('')
+        : `<div class="card p-5 text-xs text-[#647887] md:col-span-2">Nenhuma dívida ou empréstimo cadastrado ainda.</div>`;
+    }
+
+    function renderCategorias() {
+      const grid = document.getElementById('categorias-grid');
+      const grupos = ['Essenciais', 'Variáveis', 'Dívidas', 'Entradas'];
+      grid.innerHTML = grupos.map(g => {
+        const itens = state.categorias.filter(c => c.grupo === g);
+        return `<div class="card p-4 space-y-2">
+          <div class="font-semibold text-sm text-[#2b6f9e]">${g}</div>
+          <div class="space-y-1.5">
+            ${itens.map(i => `
+              <div class="flex items-center justify-between text-xs py-1 border-b border-[#edf4fa] last:border-0">
+                <span>${i.nome}</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full ${i.entra_na_reserva ? 'bg-emerald-50 text-emerald-700' : 'bg-[#eef4f8] text-[#647887]'}">
+                  ${i.entra_na_reserva ? 'Entra na reserva' : 'Fora da reserva'}
+                </span>
+              </div>`).join('')}
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    function renderMetas() {
+      const metaVal = Number(state.meta.meta_principal || 24000);
+      const resAtual = Number(state.meta.saldo_atual_reserva || 0);
+      const pct = Math.min(100, Math.round((resAtual / metaVal) * 100));
+      document.getElementById('meta-valor-principal').textContent = brl(metaVal);
+      document.getElementById('input-saldo-reserva').value = resAtual;
+      document.getElementById('meta-barra').style.width = `${pct}%`;
+      document.getElementById('meta-resumo').textContent = `Guardado hoje: ${brl(resAtual)} (${pct}% concluído) • Faltam ${brl(Math.max(0, metaVal - resAtual))} para atingir os R$ 24.000.`;
+    }
+
+    function renderChartCategorias() {
+      const map = {};
+      state.transacoes.filter(t => Number(t.valor) < 0 && !t.neutra).forEach(t => {
+        const nome = state.categorias.find(c => c.id === t.categoria_id)?.nome || 'Sem categoria';
+        map[nome] = (map[nome] || 0) + Math.abs(Number(t.valor));
+      });
+      if (chartCat) chartCat.destroy();
+      chartCat = new Chart(document.getElementById('chartCategorias'), {
+        type: 'doughnut',
+        data: {
+          labels: Object.keys(map).length ? Object.keys(map) : ['Sem despesas'],
+          datasets: [{ data: Object.values(map).length ? Object.values(map) : [1], backgroundColor: ['#2b6f9e', '#4d8fbf', '#7cb5de', '#a9d2ef', '#d4eaf9'] }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+      });
+    }
+
+    function showView(name, btn) {
+      document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
+      document.getElementById('view-' + name).classList.remove('hidden');
+      document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+    }
+
+    function openModal(id) { document.getElementById(id).classList.remove('hidden'); document.getElementById(id).classList.add('flex'); }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); document.getElementById(id).classList.remove('flex'); }
+
+    function openNewTxModal() {
+      document.getElementById('tx-data').value = todayISO();
+      document.getElementById('tx-conta').innerHTML = `<option value="">Sem conta</option>` + state.contas.map(c => `<option value="${c.id}">${c.nome}</option>`).join('');
+      document.getElementById('tx-categoria').innerHTML = `<option value="">A categorizar depois</option>` + state.categorias.map(c => `<option value="${c.id}">${c.nome}</option>`).join('');
+      openModal('modal-tx');
+    }
+    function openNewContaModal() { openModal('modal-conta'); }
+    function openNewCatModal() { openModal('modal-cat'); }
+    function openNewRecModal() { document.getElementById('rec-inicio').value = todayISO(); openModal('modal-rec'); }
+    function openNewDividaModal() { openModal('modal-divida'); }
+
+    async function saveTransaction() {
+      const descricao = document.getElementById('tx-desc').value.trim();
+      const rawVal = parseFloat(document.getElementById('tx-valor').value || 0);
+      const tipo = document.getElementById('tx-tipo').value;
+      const valor = tipo === 'saida' ? -Math.abs(rawVal) : Math.abs(rawVal);
+      const data = document.getElementById('tx-data').value || todayISO();
+      const conta_id = document.getElementById('tx-conta').value || null;
+      const categoria_id = document.getElementById('tx-categoria').value || null;
+      const neutra = document.getElementById('tx-neutra').checked;
+      if (!descricao || !rawVal) return;
+
+      await sb.from('transacoes').insert({ descricao, valor, data, conta_id, categoria_id, neutra, revisar: !categoria_id, origem: 'manual' });
+      closeModal('modal-tx');
+      document.getElementById('tx-desc').value = '';
+      document.getElementById('tx-valor').value = '';
+      await loadAllData();
+    }
+
+    async function saveConta() {
+      const nome = document.getElementById('conta-nome').value.trim();
+      const tipo = document.getElementById('conta-tipo').value;
+      const saldo_atual = parseFloat(document.getElementById('conta-saldo').value || 0);
+      if (!nome) return;
+      await sb.from('contas').insert({ nome, tipo, saldo_atual });
+      closeModal('modal-conta');
+      document.getElementById('conta-nome').value = '';
+      document.getElementById('conta-saldo').value = '';
+      await loadAllData();
+    }
+
+    async function saveNewCategory() {
+      const nome = document.getElementById('new-cat-name').value.trim();
+      const grupo = document.getElementById('new-cat-group').value;
+      const entra_na_reserva = document.getElementById('new-cat-reserva').checked;
+      if (!nome) return;
+      await sb.from('categorias').insert({ nome, grupo, entra_na_reserva });
+      closeModal('modal-cat');
+      document.getElementById('new-cat-name').value = '';
+      await loadAllData();
+    }
+
+    async function saveRecorrente() {
+      const descricao = document.getElementById('rec-desc').value.trim();
+      const tipo = document.getElementById('rec-tipo').value;
+      const valor_mensal = parseFloat(document.getElementById('rec-valor').value || 0);
+      const dia_vencimento = parseInt(document.getElementById('rec-dia').value || 10);
+      const mes_inicio = document.getElementById('rec-inicio').value || todayISO();
+      const mes_fim = document.getElementById('rec-fim').value || null;
+      if (!descricao || !valor_mensal) return;
+      await sb.from('recorrentes_parcelas').insert({ descricao, tipo, valor_mensal, dia_vencimento, mes_inicio, mes_fim });
+      closeModal('modal-rec');
+      document.getElementById('rec-desc').value = '';
+      await loadAllData();
+    }
+
+    async function saveDivida() {
+      const credor = document.getElementById('div-credor').value.trim();
+      const tipo_integracao = document.getElementById('div-tipo').value;
+      const valor_parcela = parseFloat(document.getElementById('div-parcela').value || 0);
+      const saldo_devedor_atual = parseFloat(document.getElementById('div-saldo').value || 0);
+      const parcelas_pagas = parseInt(document.getElementById('div-pagas').value || 0);
+      const parcelas_totais = parseInt(document.getElementById('div-totais').value || 0);
+      if (!credor) return;
+      await sb.from('emprestimos_dividas').insert({ credor, tipo_integracao, valor_parcela, saldo_devedor_atual, parcelas_pagas, parcelas_totais });
+      closeModal('modal-divida');
+      document.getElementById('div-credor').value = '';
+      await loadAllData();
+    }
+
+    async function updateReservaSaldo() {
+      const val = parseFloat(document.getElementById('input-saldo-reserva').value || 0);
+      await sb.from('config_metas').update({ saldo_atual_reserva: val }).eq('nome', 'Reserva de Emergência');
+      await loadAllData();
+    }
+
+    checkSession();
+  </script>
+</body>
+</html>
